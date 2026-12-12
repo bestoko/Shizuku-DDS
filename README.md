@@ -1,106 +1,145 @@
-# Shizuku (Fork)
+**中文** | [English](README_EN.md)
 
-> **This fork now targets one device only: the ANBERNIC RG DDS handheld.**
-> It starts Shizuku as root through the vendor `anbernicsu`, which only works on that
-> firmware. Read [README-DDS.md](./README-DDS.md) before installing anything.
-> The APK is at [`shizuku-dds.apk`](./shizuku-dds.apk), the vendor script at
-> [`dds/Shizuku.sh`](./dds/Shizuku.sh).
+# Shizuku for ANBERNIC RG DDS
 
-[中文版](./README.zh.md)
+让 **ANBERNIC RG DDS** 掌机用厂商自带的 `anbernicsu` 以 **root 身份**启动 Shizuku —— 不需要电脑、不需要 Wi-Fi、不需要无线调试。
 
-## Disclaimer
+> [!WARNING]
+> **只适配 ANBERNIC RG DDS**（Qualcomm SG6275P / Android 16 / 固件 V1.5.25）。别的机器没有 `/system/bin/anbernicsu`，装了也用不起来，请用[官方 Shizuku](https://github.com/RikkaApps/Shizuku)。
 
-This is a **fork** of Shizuku. If you are looking for the official Shizuku developed by Rikka, please visit the [**Official Repository**](https://github.com/RikkaApps/Shizuku).
+> [!NOTE]
+> 目前**不能开机自动启动**，每次开机要在厂商控制中心点一次脚本。原因见[已知限制](#已知限制)。
 
-## Changes and Enhancements in this Fork
+## 功能
 
-- **Core Fixes and Optimizations**:
-  - ~~Randomize `/data/local/tmp/shizuku` directory name~~
-  - ~~Automatically delete `/data/local/tmp/shizuku_starter` files~~
-  - Enhancing Binder communication and lifecycle management.
-  - Adapted build toolchain to SDK 37 (Android 16/17) and Kotlin 2.5.0.
-  - **Android 17 QPR & 15+ Compatibility**: Fixed `SecurityException` crashes caused by `MANAGE_DEBUGGING` permission checks when toggling wireless debugging; added safe permission fallback.
-  - **Decoupled Permission Management**: Resolved permission issues on modern OEM systems (such as ColorOS 17 / HyperOS) where Developer Options removed permission monitoring toggles; core app management and terminal access remain fully functional without system-level ADB runtime permission grants.
-  - **Direct Settings Navigation**: Tiered navigation to Wireless Debugging settings (AOSP QS tile shortcut, MIUI/HyperOS highlight, and general Developer Options fallback).
-  - **Dynamic mDNS Host Resolution**: Resolved local IP dynamically instead of hardcoding `127.0.0.1` and added `CHANGE_WIFI_MULTICAST_STATE` permission for robust discovery.
-  - Enable ADB root permissions on userdebug ROMs.
-  - Support for custom ADB TCP/IP ports, resolving conflicts when the default port 5555 is occupied.
+- ✅ 用厂商 `anbernicsu` 以 UID 0 启动 `shizuku_server`（`root u:r:system_app:s0`）
+- ✅ 完全离线：不接电脑、不开 Wi-Fi、不开无线调试
+- ✅ 修掉上游 starter 在本机必然失败的 SELinux 预检查（策略查不到被当成"被拒绝"）
+- ✅ 服务端向客户端上报 euid，管理器正确显示「正在运行 · root」
+- ✅ 第三方应用可用（实测 MT 管理器能拿到 binder 并启动 root user service）
+- ✅ 冷启动已验证：重启后关掉 Wi-Fi 同样能起来
 
-- **Automation and Watchdog**:
-  - **Quick Settings Tile**: Added system QS tile showing real-time service status, one-tap start/stop/restart, and long-press direct jump to Wireless Debugging settings.
-  - **Start on Boot (Wireless ADB)**: Supports rooted devices and Android 11+ (Wireless ADB) to automatically start the service on boot without a computer.
-  - **Auto Wake-up**: When an application requests Shizuku service, the Manager will attempt to automatically wake up the background service via Wireless ADB if it is not running.
-  - **Watchdog Service**: Introduced a watchdog service for ADB mode that monitors the service status in real-time and automatically repairs disconnections, significantly improving stability.
+## 兼容性
 
-- **Workflow Optimizations**:
-  - **One-tap Notification Start**: Optimized the Wireless ADB pairing process. After successful pairing, users can start the service directly from the system notification without returning to the app.
-  - **TV Device Optimization**: Tailored startup logic and UI layout for Android TV and set-top boxes, ensuring compatibility with remote control operations.
+| 项目 | 支持 |
+| --- | --- |
+| 设备 | ANBERNIC RG DDS（`pineapple`，Qualcomm SG6275P） |
+| 固件 | V1.5.25（Android 16，安全补丁 2026-04-05，`user/test-keys`） |
+| Root | 无需 root，使用厂商自带的 `/system/bin/anbernicsu`（setuid+setgid root） |
+| 启动方式 | 厂商「控制中心 → 掌机设置 → 高级 → Root 脚本」 |
+| Shizuku 版本 | 13.6.2（`13.6.2.r1215.506f7080`） |
+| 管理器包名 | `moe.shizuku.privileged.api`（与官方一致） |
 
-- **Modern Visual Experience & Permission Management**:
-  - **Batch App Permission Management**: Multi-select mode via long-press, select all / deselect all, batch grant or revoke permissions for multiple apps with confirmation dialogs.
-  - **Material 3 UI**: Completely rewritten settings and management interfaces using **Jetpack Compose**, featuring smoother animations and more intuitive interaction logic.
-  - **Dynamic Colors (Material You)**: Full support for Android 12+ dynamic color systems; the interface tone automatically adjusts to your system wallpaper.
-  - **Pure Black Dark Mode**: Added a "Pure Black" theme option for OLED screens, providing extreme visual contrast and effective power saving.
+## 前置条件
 
-## Usage Guide
+- 能安装 APK，且厂商控制中心里有「高级 → Root 脚本」入口（本机出厂版本 `1.0.55_DDS`）。
+- 不需要解锁 Bootloader、不需要刷机、不需要电脑长期连接。
 
-### Start on Boot (Wireless ADB)
-1. Configure Shizuku following the Wireless ADB pairing process.
-2. Enable `Start on boot (Wireless ADB)` in Settings.
-   - This requires `WRITE_SECURE_SETTINGS` permission.
-   - It can be granted automatically by the Manager when Shizuku starts (if already running), or manually via ADB:
-     `adb shell pm grant moe.shizuku.privileged.api android.permission.WRITE_SECURE_SETTINGS`
+## 安装
 
-> [!CAUTION]
-> `WRITE_SECURE_SETTINGS` is a high-risk permission. Use it only if you understand the risks. The developers are not responsible for any consequences.
+1. 从 [Releases](https://github.com/bestoko/Shizuku-DDS/releases) 下载 `shizuku-dds.apk` 和 `Shizuku.sh`。
+2. 安装管理器（同签名可覆盖安装并保留数据）：
 
-### Startup Support Details
-- **Root Mode**: Supports most rooted devices to automatically load the service on boot.
-- **Wireless ADB Mode**: For Android 11+. Uses `WRITE_SECURE_SETTINGS` to monitor network status and restart Shizuku automatically without a PC.
-- **TV Devices**: Specifically optimized for stability in television environments.
+   ```sh
+   adb install -r shizuku-dds.apk
+   ```
 
-## Background
+   也可以把 APK 拷到设备上直接点安装。
+3. 导入脚本：把 `Shizuku.sh` 放到设备存储（例如 `/sdcard/Download/Shizuku.sh`），打开「控制中心 → 掌机设置 → 高级 → Root 脚本 → 脚本导入」，选中它。之后它会出现在「脚本管理」里。
 
-When developing apps that require root, the most common method is to execute commands in a su shell. For example, some apps use the `pm enable/disable` command to enable or disable components.
+> [!IMPORTANT]
+> 脚本导入后会被复制到控制中心的私有目录。**以后改了共享存储里的文件必须重新导入**，否则执行的还是旧副本。
 
-This approach has significant drawbacks:
-1. **Very slow** (multiple processes are created).
-2. **Unreliable** (requires handling text output).
-3. Restricted to existing commands.
-4. Requires root even if ADB has sufficient permissions.
+## 用法
 
-Shizuku uses a completely different approach. See below for details.
+每次开机（或想重启服务时）：
 
-## Guide & Download
-Official documentation and downloads: <https://shizuku.rikka.app/>
+1. 打开「控制中心 → 掌机设置 → 高级 → Root 脚本 → 脚本管理」。
+2. 点 `Shizuku` 右侧的 ▶。
+3. 打开 Shizuku，主页显示「Shizuku 正在运行 · 版本 13.6, root」。
 
-## How Shizuku Works?
+- **重启服务**：先在 Shizuku 右上角菜单里「停止 Shizuku」，再点脚本。脚本发现 `pidof shizuku_server` 成立会直接跳过。
+- **给应用授权**：Shizuku 主页 →「已授权应用」→ 打开对应开关。
 
-Android uses `binder` for inter-process communication (IPC). Shizuku guides users to start a process (Shizuku server) with root or ADB privileges. When an application starts, a `binder` pointing to the Shizuku server is sent to the application.
+## 工作原理
 
-Shizuku acts as an intermediary: it receives requests from applications, forwards them to the system server, and returns the results. This allows apps to use system APIs with higher privileges, which is almost identical to calling system APIs directly.
+这台机器没有 `/system/bin/su`，只有厂商的 `/system/bin/anbernicsu`（AOSP `su` 的克隆，setuid+setgid root）。
 
-## Developer Guide
-Refer to: <https://github.com/XiaoTong6666/Shizuku-API>
+- 厂商控制中心执行脚本的进程是 **UID 1000**（`system_app` 域）。该域拥有
+  `capability { chown dac_override dac_read_search fowner fsetid setgid setuid }`，所以 `anbernicsu`
+  的 `setgid(0)` / `setuid(0)` 真的成功，进程变成**真实 UID 0**。
+- 上游 starter 在 UID 0 分支会调 `selinux_check_access()` 检查"应用能不能连过来"，但本机策略里
+  **没有任何域**拥有 `security:file write`，查询本身就失败返回 -1，被当成"被拒绝"，于是每次
+  root 启动都退出。本 fork 先做一次「当前上下文对自己」的探路查询：探路都失败就判定策略不可查询、
+  跳过预检查，把判断交给真正的 binder 连接（`untrusted_app` 与 `system_app` 同属 `appdomain`，
+  `(allow appdomain appdomain (binder (call transfer)))` 本来就允许）。
+- 配套改动：服务端向客户端上报 **euid**（否则 root 服务被当成非 root）、`AttributionSource` 用 euid、
+  `shizuku.json` 换到可写目录。
 
-## Developing Shizuku
+完整证据链（SELinux 策略、AOSP 源码引用、实测日志）见 [`DDS-ROOT.md`](DDS-ROOT.md)。
 
-### Build
-- Clone with `git clone --recurse-submodules`.
-- Run gradle task `:manager:assembleDebug` or `:manager:assembleRelease`.
+> 顺带说明：**Shizuku 应用自己无法调用 anbernicsu**。Android 的 seccomp 策略按 uid 分界
+> （`uid >= AID_APP_START(10000)` 用 app 策略），app 策略禁止 `setgid`，进程会被 SIGSYS 直接杀掉。
+> 所以管理器里的「启动（针对已 root 设备）」按钮在本机一定失败，并会提示你去用厂商脚本。
 
-The `:manager:assembleDebug` task generates a debuggable server. You can attach a debugger to the `shizuku_server` process. Ensure "Always install with package manager" is checked in Android Studio settings.
+## 已知限制
 
-## License
-Licensed under Apache 2.0.
+- **不能开机自动启动**：应用侧拿不到 `uid < 10000`（seccomp 按 uid 分界），而
+  `android:sharedUserId="android.uid.system"` 在非 debuggable 固件上只允许预装应用加入
+  （allowlist 在只读分区）。详见 `DDS-ROOT.md` 第 5 节。
+- **授权列表不跨重启保存**：`system_app` 写不进管理器的 `app_data_file`，`shizuku.json` 落盘失败。
+  root 模式下客户端权限本就隐式放行，功能上无影响。
+- **USB ADB 启动路径未做回归验证**。注意：已有 root 服务在跑时，ADB 侧的 starter 无权 kill 它，
+  会直接报错退出。
+- 只在 V1.5.25 这一个固件版本上验证过；厂商更新固件后 `anbernicsu` 的行为可能变化。
 
-Under Apache 2.0 section 6:
-* **FORBIDDEN** to use `ic_launcher` images unless for Shizuku itself.
-* **FORBIDDEN** to use `Shizuku` as app name or `moe.shizuku.privileged.api` as ID.
+## 排障
 
-## Credits
-- [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku)
-- [yangFenTuoZi/Shizuku](https://github.com/yangFenTuoZi/Shizuku)
-- [pixincreate/Shizuku](https://github.com/pixincreate/Shizuku)
-- [thedjchi/Shizuku](https://github.com/thedjchi/Shizuku)
-- ...
+1. 看脚本有没有跑起来（日志标签 `TangShizuku`）：
+
+   ```sh
+   adb logcat -d -s TangShizuku:*
+   ```
+
+   正常会依次出现 `start uid=0`、`info: root mode, uid=0 euid=0`、`info: shizuku_starter exit with 0`。
+
+2. 看服务在不在：
+
+   ```sh
+   adb shell 'ps -A -o USER,PID,LABEL,NAME | grep shizuku'
+   ```
+
+   正常是 `root ... u:r:system_app:s0 shizuku_server`。
+
+3. 常见问题：
+   - 点脚本没反应：确认「脚本管理」里那一份是最新导入的；看看设备上「Root 脚本」页有没有报错。
+   - 日志里出现 `fatal: can't kill ... please try to stop existing Shizuku`：先在应用里「停止 Shizuku」再点脚本。
+   - 管理器显示「未运行」但进程在：把管理器划掉重开，或重启设备后再点一次脚本。
+
+## 源码结构与改动
+
+| 路径 | 内容 |
+| --- | --- |
+| `shizuku-dds.apk` | 编译产物（与 Releases 里的文件相同） |
+| `dds/Shizuku.sh` | 交给厂商 Root 脚本执行的脚本 |
+| `DDS-ROOT.md` | 技术细节与证据 |
+| `manager/src/main/jni/starter.cpp` | euid=0 视为 root 模式；SELinux 预检查改为"能查到才信" |
+| `manager/src/main/java/moe/shizuku/manager/starter/DdsVendorSu.kt` | 探测并用 `/system/bin/anbernicsu` 启动 |
+| `manager/src/main/java/moe/shizuku/manager/starter/StarterActivity.kt` | root 启动优先走厂商 su，失败再回退 libsu |
+| `manager/src/main/java/moe/shizuku/manager/utils/EnvironmentUtils.kt` | `isRooted()` 也认 anbernicsu |
+| `server/.../ShizukuService.java`、`server/.../api/IContentProviderUtils.java` | 上报 / 使用 euid |
+| `server/.../ShizukuConfigManager.java` | `shizuku.json` 落在可写目录 |
+| `manager/src/main/res/values*/strings.xml` | DDS 专用提示文案 |
+
+构建：JDK 21 + Android SDK 37 + NDK 29，`./gradlew :manager:assembleDebug`。完整命令见 `DDS-ROOT.md`。
+
+## 致谢
+
+- [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku) —— 上游项目，本仓库是它的 fork。
+- [HSSkyBoy/Shizuku](https://github.com/HSSkyBoy/Shizuku) —— 本 fork 基于的版本（`96f09290`）。
+- [Nk-Be/Shizuku-API](https://github.com/Nk-Be/Shizuku-API) —— `api/` 子模块。
+- [topjohnwu/libsu](https://github.com/topjohnwu/libsu) —— 标准 root shell 支持（本机用不到，保留回退路径）。
+
+## 许可
+
+与上游一致，见 [`LICENSE`](LICENSE)。
