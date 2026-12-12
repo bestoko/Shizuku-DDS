@@ -256,4 +256,6 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
     <!-- Developer Options Navigation -->
     <string name="dialog_developer_options_required_title">Developer options disabled</string>
     <string name="dialog_developer_options_required_message">Please enable Developer options in system settings first, then turn on Wireless debugging.</string>
+    <string name="dds_root_unavailable">RG DDS blocks anbernicsu for apps (the setgid call is stopped by seccomp), so it cannot be started from here. Open the vendor Control Center → Handheld settings → Advanced → Root scripts → Script management and tap ▶ next to Shizuku. That script starts Shizuku as UID 0.</string>
+    <string name="dds_binder_failed">The Binder access check failed. UID 0 alone cannot confirm that apps can reach Shizuku.</string>
 </resources>

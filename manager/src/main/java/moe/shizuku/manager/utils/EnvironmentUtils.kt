@@ -4,6 +4,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.SystemProperties
+import moe.shizuku.manager.starter.DdsVendorSu
 import java.io.File
 
 object EnvironmentUtils {
@@ -21,7 +22,11 @@ object EnvironmentUtils {
     }
 
     fun isRooted(): Boolean {
-        return System.getenv("PATH")?.split(File.pathSeparatorChar)?.find { File("$it/su").exists() } != null
+        if (System.getenv("PATH")?.split(File.pathSeparatorChar)?.find { File("$it/su").exists() } != null) {
+            return true
+        }
+        // RG DDS ships /system/bin/anbernicsu instead of /system/bin/su.
+        return DdsVendorSu.isAvailable
     }
 
     fun getAdbTcpPort(): Int {

@@ -40,8 +40,58 @@ public class ShizukuConfigManager extends ConfigManager {
 
     private static final long WRITE_DELAY = 10 * 1000;
 
-    private static final File FILE = new File("/data/user_de/0/com.android.shell/shizuku.json");
+    private static final File DIR = findWritableDir();
+    private static final File FILE = new File(DIR, "shizuku.json");
     private static final AtomicFile ATOMIC_FILE = new AtomicFile(FILE);
+
+    /**
+     * In adb mode the server runs as the shell user, so the config lives in the shell user's
+     * device-encrypted directory. Started through a vendor su the server runs as the manager's
+     * uid instead, where that directory is not writable: fall back to the manager's own dir and
+     * finally to /data/local/tmp.
+     */
+    private static File findWritableDir() {
+        File[] candidates = {
+                new File("/data/user_de/0/com.android.shell"),
+                new File("/data/user_de/0/" + rikka.shizuku.server.ServerConstants.MANAGER_APPLICATION_ID),
+                new File("/data/local/tmp"),
+        };
+
+        for (File dir : candidates) {
+            if (!dir.isDirectory()) {
+                continue;
+            }
+            // AtomicFile needs create, rename and unlink, so check all three instead of just
+            // create: a directory that only allows creation makes every save fail.
+            File probe = new File(dir, ".shizuku-probe");
+            File renamed = new File(dir, ".shizuku-probe-renamed");
+            try {
+                if (probe.exists()) {
+                    probe.delete();
+                }
+                if (renamed.exists()) {
+                    renamed.delete();
+                }
+                if (!probe.createNewFile()) {
+                    continue;
+                }
+                if (!probe.renameTo(renamed)) {
+                    continue;
+                }
+                if (!renamed.delete()) {
+                    continue;
+                }
+                return dir;
+            } catch (Throwable ignored) {
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                probe.delete();
+                //noinspection ResultOfMethodCallIgnored
+                renamed.delete();
+            }
+        }
+        return candidates[0];
+    }
 
     public static ShizukuConfig load() {
         FileInputStream stream;
