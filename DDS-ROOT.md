@@ -65,6 +65,7 @@ done; log -t TangShizuku timeout' </dev/null >/dev/null 2>&1 &
 - 管理器主页显示「正在运行 · 版本 13.6, root」，应用管理页能列出全部已安装应用（经服务器以 UID 0 查询 PMS）。
 - 第三方客户端：MT 管理器（`bin.mt.plus`）接收到 binder 并成功启动 user service，`ps` 中可见 `bin.mt.plus:cmd` 以 root 运行。
 - 全部过程中没有 binder 相关的 avc 拒绝。
+- **冷启动**：重启后先确认没有 `shizuku_server`、`adb_wifi_enabled=0`，再关掉 Wi-Fi（`svc wifi disable`，状态 `Wi-Fi is disabled`），然后走第 4 节的厂商脚本步骤，服务同样以 root 起来，管理器显示「正在运行 · root」。即整个过程不依赖电脑与网络。
 
 未验证：
 
