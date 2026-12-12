@@ -228,7 +228,12 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
         }
 
         Bundle reply = new Bundle();
-        reply.putInt(BIND_APPLICATION_SERVER_UID, OsUtils.getUid());
+        /*
+         * Report the effective uid. Started through a vendor su the server only gains euid 0 and
+         * keeps its real uid, so the real uid would tell clients that this is not a root server
+         * while every privileged check does see uid 0.
+         */
+        reply.putInt(BIND_APPLICATION_SERVER_UID, android.system.Os.geteuid());
         reply.putInt(BIND_APPLICATION_SERVER_VERSION, replyServerVersion);
         reply.putString(BIND_APPLICATION_SERVER_SECONTEXT, OsUtils.getSELinuxContext());
         reply.putInt(BIND_APPLICATION_SERVER_PATCH_VERSION, ShizukuApiConstants.SERVER_PATCH_VERSION);

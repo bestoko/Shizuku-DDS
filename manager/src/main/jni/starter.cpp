@@ -194,14 +194,29 @@ int main(int argc, char *argv[]) {
     }
 
     uid_t uid = getuid();
-    if (uid != 0 && uid != 2000) {
-        perrorf("fatal: run Shizuku from non root nor adb user (uid=%d).\n", uid);
+    uid_t euid = geteuid();
+    /*
+     * A vendor su such as /system/bin/anbernicsu is a setuid-root binary that is
+     * executed from an app / vendor process. Such a process only receives euid 0:
+     * setuid(0) fails because the caller has no capabilities, so the real uid and
+     * the SELinux domain stay those of the caller. Treat euid 0 as root so that
+     * this kind of su can start the server too.
+     */
+    bool is_root = euid == 0;
+
+    if (!is_root && uid != 2000) {
+        perrorf("fatal: run Shizuku from non root nor adb user (uid=%d euid=%d).\n", uid, euid);
         exit(EXIT_FATAL_UID);
+    }
+
+    if (is_root) {
+        printf("info: root mode, uid=%d euid=%d\n", uid, euid);
+        fflush(stdout);
     }
 
     se::init();
 
-    if (uid == 0) {
+    if (is_root) {
         switch_cgroup();
 
         if (android_get_device_api_level() >= 29) {
@@ -210,20 +225,39 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    if (uid == 0) {
+    if (is_root) {
         char *context = nullptr;
-        if (se::getcon(&context) == 0) {
-            int res = 0;
+        if (se::getcon(&context) == 0 && context != nullptr) {
+            /*
+             * A query between the current context and itself must always be allowed.
+             * A vendor su that can only raise the effective uid leaves the process
+             * without any capability, and such a process cannot open selinuxfs, so
+             * every query fails with the same error as a real denial. Probe first and
+             * only trust the result when the policy is actually queryable, otherwise
+             * leave the decision to the real binder connection.
+             */
+            int probe = se::selinux_check_access(context, context, "binder", "transfer", nullptr);
 
-            res |= check_selinux("u:r:untrusted_app:s0", context, "binder", "call");
-            res |= check_selinux("u:r:untrusted_app:s0", context, "binder", "transfer");
+            if (probe != 0) {
+                perrorf("warn: selinux policy is not queryable from %s (result %d), skip the binder check\n",
+                        context, probe);
+                fflush(stderr);
+            } else {
+                int res = 0;
 
-            if (res != 0) {
-                perrorf("fatal: the su you are using does not allow app (u:r:untrusted_app:s0) to connect to su (%s) with binder.\n",
-                        context);
-                exit(EXIT_FATAL_BINDER_BLOCKED_BY_SELINUX);
+                res |= check_selinux("u:r:untrusted_app:s0", context, "binder", "call");
+                res |= check_selinux("u:r:untrusted_app:s0", context, "binder", "transfer");
+
+                if (res != 0) {
+                    perrorf("fatal: the su you are using does not allow app (u:r:untrusted_app:s0) to connect to su (%s) with binder.\n",
+                            context);
+                    exit(EXIT_FATAL_BINDER_BLOCKED_BY_SELINUX);
+                }
             }
             se::freecon(context);
+        } else {
+            perrorf("warn: cannot read the current selinux context, skip the binder check\n");
+            fflush(stderr);
         }
     }
 

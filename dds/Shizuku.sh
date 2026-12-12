@@ -1,0 +1,2 @@
+#!/system/bin/sh
+/system/bin/sh -c 'for i in $(seq 1 90); do apk=$(pm path --user 0 moe.shizuku.privileged.api | head -n 1 | cut -d: -f2); exe="${apk%/*}/lib/arm64/libshizuku.so"; if [ -n "$apk" ] && [ -x "$exe" ]; then log -t TangShizuku "start uid=$(id -u)"; pidof shizuku_server >/dev/null || "$exe" 2>&1 | log -t TangShizuku; exit; fi; sleep 1; done; log -t TangShizuku timeout' </dev/null >/dev/null 2>&1 &

@@ -214,4 +214,6 @@
     <!-- Developer Options Navigation -->
     <string name="dialog_developer_options_required_title">开发者选项未开启</string>
     <string name="dialog_developer_options_required_message">请先在系统设置中开启开发者选项，然后再打开无线调试。</string>
+    <string name="dds_root_unavailable">RG DDS 的应用沙箱禁止应用自己调用 anbernicsu（setgid 被 seccomp 拦截），所以这里无法启动。请打开厂商「控制中心 → 掌机设置 → 高级 → Root 脚本 → 脚本管理」，点 Shizuku 右侧的 ▶。该脚本以 UID 0 启动 Shizuku。</string>
+    <string name="dds_binder_failed">Binder 访问检查失败。即使进程拥有 UID 0，也无法确认应用能连接到 Shizuku。</string>
 </resources>

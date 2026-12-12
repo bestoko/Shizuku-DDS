@@ -21,6 +21,7 @@ import rikka.lifecycle.Resource
 import rikka.lifecycle.Status
 import rikka.lifecycle.viewModels
 import rikka.shizuku.Shizuku
+import java.io.File
 import java.net.ConnectException
 import javax.net.ssl.SSLProtocolException
 
@@ -66,7 +67,8 @@ class StarterActivity : AppBarActivity() {
                         message = R.string.adb_error_key_store
                     }
                     is NotRootedException -> {
-                        message = R.string.start_with_root_failed
+                        message = if (DdsDiagnostics.hasVendorTool()) R.string.dds_root_unavailable
+                        else R.string.start_with_root_failed
                     }
                     is ConnectException -> {
                         message = R.string.cannot_connect_port
@@ -148,7 +150,7 @@ private class ViewModel(
         context.applicationContext
         try {
             if (root) {
-                startRoot()
+                startRoot(context.applicationContext)
             } else {
                 startAdb(host!!, port)
             }
@@ -170,11 +172,55 @@ private class ViewModel(
         }
     }
 
-    private fun startRoot() {
+    /**
+     * Launch the starter through the vendor su and stream its output, the same way the libsu
+     * path below does. Returns the exit code of the starter.
+     */
+    private fun runVendorSu(app: Context): Int =
+            DdsVendorSu.startStarter { line ->
+                sb.append(line).append('\n')
+                if (DdsDiagnostics.isBinderFailure(line)) {
+                    sb.appendLine(app.getString(R.string.dds_binder_failed))
+                }
+                postResult()
+            }
+
+    private fun startRoot(app: Context) {
         sb.append("Starting with root...").append('\n').append('\n')
         postResult()
 
         GlobalScope.launch(Dispatchers.IO) {
+            val vendorSu = DdsVendorSu.binary
+            if (vendorSu != null) {
+                sb.append("Vendor su: ").append(vendorSu.path).append('\n').append('\n')
+                postResult()
+
+                val code = try {
+                    runVendorSu(app)
+                } catch (e: Throwable) {
+                    sb.append("Vendor su failed: ").append(e.toString()).append('\n')
+                    postResult()
+                    -1
+                }
+
+                if (code == 0) {
+                    return@launch
+                }
+
+                if (code == DdsVendorSu.EXIT_SECCOMP_KILLED) {
+                    // SIGSYS: the app seccomp filter killed anbernicsu at its setgid call.
+                    sb.append("anbernicsu was killed by the app seccomp filter (SIGSYS on setgid)")
+                            .append('\n')
+                }
+
+                sb.append('\n')
+                        .append("Vendor su exited with ")
+                        .append(code)
+                        .append(", trying a standard root shell...")
+                        .append('\n')
+                postResult()
+            }
+
             if (!Shell.getShell().isRoot) {
                 Shell.getCachedShell()?.close()
                 sb.append('\n').append("Can't open root shell, try again...").append('\n')
@@ -190,6 +236,9 @@ private class ViewModel(
             Shell.cmd(Starter.internalCommand).to(object : CallbackList<String?>() {
                 override fun onAddElement(s: String?) {
                     sb.append(s).append('\n')
+                    if (DdsDiagnostics.isBinderFailure(s)) {
+                        sb.appendLine(app.getString(R.string.dds_binder_failed))
+                    }
                     postResult()
                 }
             }).submit {
