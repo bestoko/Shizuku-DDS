@@ -37,12 +37,12 @@
 
 ## 4. 实测通过的启动步骤（离线，无需电脑 / Wi-Fi / 无线调试）
 
-1. 安装本仓库构建的 `manager-debug.apk`（与已装版本同签名即可覆盖安装）。
-2. 打开厂商「控制中心 → 掌机设置 → 高级 → Root 脚本 → 脚本管理」。
-3. 点 `Shizuku` 右侧的 ▶。
+1. 安装本仓库根目录的 `shizuku-dds.apk`（与已装版本同签名即可覆盖安装）。
+2. 打开厂商「控制中心 → 掌机设置 → 高级 → Root 脚本 → 脚本导入」，选中本仓库的 `dds/Shizuku.sh`。
+3. 打开「脚本管理」，点 `Shizuku` 右侧的 ▶。
 4. 脚本以 UID 0 启动 `shizuku_server`；随后打开 Shizuku，主页显示「Shizuku 正在运行 · 版本 13.6, root」。
 
-脚本内容见仓库外 `Script/Shizuku.sh`（等价逻辑）：
+脚本内容见仓库内 `dds/Shizuku.sh`（由于厂商管理器逐行执行、跳过 `#` 行，逻辑必须写在一行里；下面为便于阅读做了换行）：
 
 ```sh
 /system/bin/sh -c 'for i in $(seq 1 90); do

@@ -1,5 +1,11 @@
 # Shizuku (Fork)
 
+> **This fork now targets one device only: the ANBERNIC RG DDS handheld.**
+> It starts Shizuku as root through the vendor `anbernicsu`, which only works on that
+> firmware. Read [README-DDS.md](./README-DDS.md) before installing anything.
+> The APK is at [`shizuku-dds.apk`](./shizuku-dds.apk), the vendor script at
+> [`dds/Shizuku.sh`](./dds/Shizuku.sh).
+
 [中文版](./README.zh.md)
 
 ## Disclaimer
