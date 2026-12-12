@@ -10,6 +10,7 @@ import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbWirelessHelper
+import moe.shizuku.manager.starter.DdsVendorSu
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.UserHandleCompat
@@ -40,7 +41,7 @@ object ShizukuReceiverStarter {
 
         val preferences = ShizukuSettings.getPreferences()
         val startOnBootRootEnabled =
-            preferences.getBoolean(ShizukuSettings.KEEP_START_ON_BOOT, false)
+                preferences.getBoolean(ShizukuSettings.KEEP_START_ON_BOOT, false)
         val startOnBootWirelessEnabled =
             preferences.getBoolean(ShizukuSettings.KEEP_START_ON_BOOT_WIRELESS, false)
 
@@ -90,6 +91,22 @@ object ShizukuReceiverStarter {
     }
 
     private fun rootStart() {
+        // The vendor su is the only root path on RG DDS and it must be tried first: there is no
+        // /system/bin/su, so libsu would always fail.
+        if (DdsVendorSu.isAvailable) {
+            try {
+                val code = DdsVendorSu.startStarter { line ->
+                    Log.i(AppConstants.TAG, "starter: $line")
+                }
+                if (code == 0) {
+                    return
+                }
+                Log.w(AppConstants.TAG, "vendor su start failed with $code")
+            } catch (t: Throwable) {
+                Log.e(AppConstants.TAG, "vendor su start failed", t)
+            }
+        }
+
         if (!Shell.getShell().isRoot) {
             Shell.getCachedShell()?.close()
             return

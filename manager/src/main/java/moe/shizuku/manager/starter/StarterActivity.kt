@@ -176,24 +176,14 @@ private class ViewModel(
      * Launch the starter through the vendor su and stream its output, the same way the libsu
      * path below does. Returns the exit code of the starter.
      */
-    private fun runVendorSu(app: Context, su: File): Int {
-        val process = ProcessBuilder(su.path, "0", Starter.userCommand, "--apk=" + Starter.apkPath)
-                .redirectErrorStream(true)
-                .start()
-
-        process.inputStream.bufferedReader().use { reader ->
-            while (true) {
-                val line = reader.readLine() ?: break
+    private fun runVendorSu(app: Context): Int =
+            DdsVendorSu.startStarter { line ->
                 sb.append(line).append('\n')
                 if (DdsDiagnostics.isBinderFailure(line)) {
                     sb.appendLine(app.getString(R.string.dds_binder_failed))
                 }
                 postResult()
             }
-        }
-
-        return process.waitFor()
-    }
 
     private fun startRoot(app: Context) {
         sb.append("Starting with root...").append('\n').append('\n')
@@ -206,7 +196,7 @@ private class ViewModel(
                 postResult()
 
                 val code = try {
-                    runVendorSu(app, vendorSu)
+                    runVendorSu(app)
                 } catch (e: Throwable) {
                     sb.append("Vendor su failed: ").append(e.toString()).append('\n')
                     postResult()
@@ -217,7 +207,7 @@ private class ViewModel(
                     return@launch
                 }
 
-                if (code == 128 + 31) {
+                if (code == DdsVendorSu.EXIT_SECCOMP_KILLED) {
                     // SIGSYS: the app seccomp filter killed anbernicsu at its setgid call.
                     sb.append("anbernicsu was killed by the app seccomp filter (SIGSYS on setgid)")
                             .append('\n')

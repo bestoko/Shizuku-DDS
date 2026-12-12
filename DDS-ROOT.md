@@ -73,6 +73,24 @@ done; log -t TangShizuku timeout' </dev/null >/dev/null 2>&1 &
 - 配置持久化。root 模式下 `/data/user_de/0/...` 对 `system_app` 不可写（`app_data_file` 带 MLS 类别），`shizuku.json` 落盘会失败，只影响「授权列表」跨重启保存。
 - 通过 USB ADB 的旧启动路径未回归测试；若当前已有 root 服务在跑，ADB 侧的 starter 因无权 kill 会报错退出，需先在应用里停止服务。
 
+## 5. 为什么「应用内自动启动」在这台机器上做不到
+
+三条独立的硬限制，任何一条都足以挡住，已逐条验证：
+
+1. **能不能调用 anbernicsu 完全由 uid 决定，不看 SELinux 域。** AOSP `com_android_internal_os_Zygote.cpp` 的 `SetUpSeccompFilter()`：
+   ```c
+   if (uid >= AID_APP_START) { set_app_seccomp_filter(); } else { set_system_seccomp_filter(); }
+   ```
+   `AID_APP_START` 是 10000。普通应用的 uid 都 ≥ 10000，拿到的是 app 策略，里面禁止 `setgid`（aarch64 系统调用 144），进程被 SIGSYS 直接杀掉。把应用改成 platform 签名只会得到 `platform_app` 域，uid 仍然是 10xxx，一样被杀——这也是为什么厂商自己也得从 UID 1000 的进程中执行 anbernicsu。
+2. **拿不到 uid < 10000。** 唯一途径是声明 `android:sharedUserId="android.uid.system"`，但这台是 `ro.debuggable=0` 的版本，AOSP `ReconcilePackageUtils` 会拒绝非预装应用：
+   `INSTALL_PARSE_FAILED_BAD_SHARED_USER_ID: Non-preload app ... signed with platform signature and joining shared uid: android.uid.system`
+   放行条件二选一：`Build.IS_DEBUGGABLE`（改不了）或在 `/system/etc/sysconfig/package-shareduid-allowlist.xml` 里登记（该文件在只读的 /system，且当前只有 2 条测试条目）。
+3. **写不了 /system。** 即使拿到 UID 0（厂商脚本路径），SELinux 里 `system_app` 只有 `capability { chown dac_override dac_read_search fowner fsetid setgid setuid }`，没有 `sys_admin`/写 `system_file` 的权限，`/` 又是 dm-verity 只读挂载。
+
+所以自动启动必须由**不受 app 沙箱约束的 uid < 10000 进程**发起，而这台机器上只有两个：厂商控制中心（uid 1000，只能由 UI 触发，`BootReceiver` 不会跑导入的脚本），和 adbd（uid 2000，需要开机就有 adb 通道）。把 `adb_wifi_enabled` 打开后 adbd 的无线调试端口是随机端口且**不写进任何 app 可读的属性**（`service.adb.tls.port` 为空），Shizuku 只能靠 mDNS 发现，mDNS 需要网络；而 `persist.adb.tcp.port` / `service.adb.tcp.port` 分别属于 `default_prop` / `adbd_config_prop`，`system_app` 没有设置权限（shell 实测 `Failed to set property`），只有 `adbd`/`vendor_init` 能写。
+
+结论：**这台固件上不存在「装个应用就能开机自动启动」的方案**。可选路线只有：保留厂商脚本手动点（离线可用）、打开无线调试让 Shizuku 的无线开机启动在联网时生效、或真正改系统（刷 KernelSU/自制 OTA，风险自负）。
+
 ## 6. 回退
 
 卸载本版本、装回原版 APK 即可。服务可用应用内「停止 Shizuku」结束；root 服务由 `anbernicsu` 启动，普通 `adb shell` 无权结束它。
