@@ -1,5 +1,7 @@
 # RG DDS：通过 anbernicsu 以 UID 0 启动 Shizuku
 
+> 本文记录早期无标准 Root 的原厂固件测试。当前版本优先使用已授权的标准 Root，安装与自启请以 [README](README.md) 为准。
+
 适用设备：ANBERNIC RG DDS，固件 V1.5.25（Android 16，`user/test-keys`，Bootloader 已解锁，SELinux Enforcing）。
 本文件记录本 fork 相对上游 Shizuku 13.6.2 的差异，以及在这台机器上实测通过的启动方式。
 
