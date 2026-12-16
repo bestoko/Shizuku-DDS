@@ -3,13 +3,13 @@ package moe.shizuku.manager.starter
 import java.io.File
 
 /**
- * The RG DDS firmware ships a setuid-root su at /system/bin/anbernicsu and no /system/bin/su,
- * so the libsu based "root" start can never work there.
+ * Stock RG DDS firmware ships /system/bin/anbernicsu. Prefer an authorized standard su
+ * when one has been installed.
  *
  * anbernicsu accepts the same arguments as su ("su [WHO [COMMAND...]]"), so it can launch the
  * starter directly. It only works from a process that may change its credentials: the Android
  * app seccomp policy kills anbernicsu at its setgid call (SIGSYS) unless the process runs as
- * uid 1000, which this build gets through the platform signature and
+ * uid 1000, which requires a platform signature and
  * android:sharedUserId="android.uid.system". jni/starter.cpp accepts euid 0 as root mode
  * because anbernicsu raises the effective uid, not the real one.
  */

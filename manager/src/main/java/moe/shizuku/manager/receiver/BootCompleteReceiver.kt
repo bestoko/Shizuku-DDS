@@ -21,6 +21,7 @@ class BootCompleteReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         thread(name = "ShizukuBootStart") {
             try {
+                Log.i(AppConstants.TAG, "Boot request: ${intent.action}")
                 ShizukuReceiverStarter.startOnBoot(context)
 
                 val preferences = ShizukuSettings.getPreferences()

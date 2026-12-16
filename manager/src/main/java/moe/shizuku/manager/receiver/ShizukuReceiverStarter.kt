@@ -5,13 +5,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
-import com.topjohnwu.superuser.Shell
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbWirelessHelper
-import moe.shizuku.manager.starter.DdsVendorSu
-import moe.shizuku.manager.starter.Starter
+import moe.shizuku.manager.starter.RootStarter
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.UserHandleCompat
 import moe.shizuku.manager.watchdog.WatchdogService
@@ -28,7 +26,7 @@ object ShizukuReceiverStarter {
         val isRooted = EnvironmentUtils.isRooted()
 
         if (lastLaunchMethod == ShizukuSettings.LaunchMethod.ROOT && isRooted) {
-            rootStart()
+            rootStart(forceStart)
         } else {
             startWireless(context, force = forceStart)
         }
@@ -90,28 +88,8 @@ object ShizukuReceiverStarter {
         WirelessBootStartWorker.enqueue(context)
     }
 
-    private fun rootStart() {
-        // The vendor su is the only root path on RG DDS and it must be tried first: there is no
-        // /system/bin/su, so libsu would always fail.
-        if (DdsVendorSu.isAvailable) {
-            try {
-                val code = DdsVendorSu.startStarter { line ->
-                    Log.i(AppConstants.TAG, "starter: $line")
-                }
-                if (code == 0) {
-                    return
-                }
-                Log.w(AppConstants.TAG, "vendor su start failed with $code")
-            } catch (t: Throwable) {
-                Log.e(AppConstants.TAG, "vendor su start failed", t)
-            }
-        }
-
-        if (!Shell.getShell().isRoot) {
-            Shell.getCachedShell()?.close()
-            return
-        }
-
-        Shell.cmd(Starter.internalCommand).exec()
+    private fun rootStart(force: Boolean = false) {
+        val code = RootStarter.start(force) { Log.i(AppConstants.TAG, it) }
+        if (code != 0) Log.w(AppConstants.TAG, "Root start failed, exit=$code")
     }
 }

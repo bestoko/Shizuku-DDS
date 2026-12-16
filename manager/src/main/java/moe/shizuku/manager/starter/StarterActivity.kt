@@ -6,8 +6,6 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.topjohnwu.superuser.CallbackList
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -172,80 +170,22 @@ private class ViewModel(
         }
     }
 
-    /**
-     * Launch the starter through the vendor su and stream its output, the same way the libsu
-     * path below does. Returns the exit code of the starter.
-     */
-    private fun runVendorSu(app: Context): Int =
-            DdsVendorSu.startStarter { line ->
-                sb.append(line).append('\n')
+    private fun startRoot(app: Context) {
+        sb.appendLine("Starting with root...")
+        postResult()
+        GlobalScope.launch(Dispatchers.IO) {
+            val code = RootStarter.start(force = true) { line ->
+                sb.appendLine(line)
                 if (DdsDiagnostics.isBinderFailure(line)) {
                     sb.appendLine(app.getString(R.string.dds_binder_failed))
                 }
                 postResult()
             }
-
-    private fun startRoot(app: Context) {
-        sb.append("Starting with root...").append('\n').append('\n')
-        postResult()
-
-        GlobalScope.launch(Dispatchers.IO) {
-            val vendorSu = DdsVendorSu.binary
-            if (vendorSu != null) {
-                sb.append("Vendor su: ").append(vendorSu.path).append('\n').append('\n')
+            if (code == null) {
+                postResult(NotRootedException())
+            } else if (code != 0) {
+                sb.appendLine("Starter failed (exit $code)")
                 postResult()
-
-                val code = try {
-                    runVendorSu(app)
-                } catch (e: Throwable) {
-                    sb.append("Vendor su failed: ").append(e.toString()).append('\n')
-                    postResult()
-                    -1
-                }
-
-                if (code == 0) {
-                    return@launch
-                }
-
-                if (code == DdsVendorSu.EXIT_SECCOMP_KILLED) {
-                    // SIGSYS: the app seccomp filter killed anbernicsu at its setgid call.
-                    sb.append("anbernicsu was killed by the app seccomp filter (SIGSYS on setgid)")
-                            .append('\n')
-                }
-
-                sb.append('\n')
-                        .append("Vendor su exited with ")
-                        .append(code)
-                        .append(", trying a standard root shell...")
-                        .append('\n')
-                postResult()
-            }
-
-            if (!Shell.getShell().isRoot) {
-                Shell.getCachedShell()?.close()
-                sb.append('\n').append("Can't open root shell, try again...").append('\n')
-
-                postResult()
-                if (!Shell.getShell().isRoot) {
-                    sb.append('\n').append("Still not :(").append('\n')
-                    postResult(NotRootedException())
-                    return@launch
-                }
-            }
-
-            Shell.cmd(Starter.internalCommand).to(object : CallbackList<String?>() {
-                override fun onAddElement(s: String?) {
-                    sb.append(s).append('\n')
-                    if (DdsDiagnostics.isBinderFailure(s)) {
-                        sb.appendLine(app.getString(R.string.dds_binder_failed))
-                    }
-                    postResult()
-                }
-            }).submit {
-                if (it.code != 0) {
-                    sb.append('\n').append("Send this to developer may help solve the problem.")
-                    postResult()
-                }
             }
         }
     }
